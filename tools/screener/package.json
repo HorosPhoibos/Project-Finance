@@ -1,0 +1,7 @@
+{
+  "name": "ruang-analis-screener",
+  "private": true,
+  "type": "module",
+  "scripts": { "update": "node update.mjs" },
+  "dependencies": { "yahoo-finance2": "^4" }
+}

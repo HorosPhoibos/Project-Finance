@@ -1,0 +1,25 @@
+name: Perbarui data saham
+on:
+  schedule:
+    - cron: "30 10 * * 1-5"   # 17:30 WIB, setelah bursa tutup
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+        working-directory: tools/screener
+      - run: npm run update
+        working-directory: tools/screener
+      - name: Commit data baru
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/stocks.json
+          git diff --cached --quiet || git commit -m "data: perbarui stocks.json"
+          git push
