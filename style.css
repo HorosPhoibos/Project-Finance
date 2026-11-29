@@ -717,3 +717,26 @@ main.enter > *:nth-child(2) { animation-delay: .05s; } main.enter > *:nth-child(
 .tabbar a { position: relative; }
 .badge { position: absolute; top: 0; right: calc(50% - 22px); min-width: 18px; height: 18px; border-radius: 9px; background: var(--red); color: #fff; font: 700 .68rem/18px var(--ui); font-style: normal; padding: 0 4px; }
 @property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+
+/* ===== delight ===== */
+.live-clock { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: baseline; margin-bottom: 14px; }
+.lc-time { font-size: 1.5rem; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: #FBF8EC; }
+.lc-time small { font-size: .8rem; font-weight: 600; opacity: .7; }
+.lc-bei { display: inline-flex; gap: 8px; align-items: center; font-size: .82rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; background: rgba(244,241,228,.12); color: #F4F1E4; }
+.lc-bei i { width: 8px; height: 8px; border-radius: 50%; background: #E58A85; }
+.lc-bei.buka i { background: #95CDB8; animation: pulse 1.8s infinite; }
+.lc-bei.istirahat i { background: #E9CE7E; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(149,205,184,.7); } 70% { box-shadow: 0 0 0 8px rgba(149,205,184,0); } 100% { box-shadow: 0 0 0 0 rgba(149,205,184,0); } }
+.stamp { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; align-content: center; gap: 10px; pointer-events: none; animation: stampFade 1.9s ease forwards; }
+.stamp svg { width: 150px; height: 150px; color: var(--gold); animation: stampIn .45s cubic-bezier(.2,1.6,.4,1) both; filter: drop-shadow(0 6px 18px rgba(0,0,0,.25)); }
+.stamp circle { fill: none; stroke: currentColor; stroke-width: 4; } .stamp .dash { stroke-width: 1.5; stroke-dasharray: 3 4; }
+.stamp path { fill: none; stroke: currentColor; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 80; stroke-dashoffset: 80; animation: draw .5s .25s ease forwards; }
+.stamp .dot { fill: currentColor; stroke: none; }
+.stamp b { font-size: 1.4rem; font-weight: 800; color: var(--gold-ink); background: var(--surface); padding: 6px 16px; border-radius: 999px; animation: rise .3s .3s both; }
+@keyframes stampIn { from { transform: scale(1.8) rotate(-14deg); opacity: 0; } to { transform: scale(1) rotate(-8deg); opacity: 1; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes stampFade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; align-items: center; }
+.keys dd { margin: 0; text-transform: capitalize; }
+.keys kbd { font: 600 .8rem var(--ui); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 2px 8px; background: var(--paper); white-space: nowrap; }

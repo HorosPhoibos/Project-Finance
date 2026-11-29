@@ -125,7 +125,7 @@ function kelasNol(main) {
   };
   $$("input[type=range]", main).forEach((i) => i.addEventListener("input", upd));
   { const ni0 = (() => { const rev = st.price * st.perDay * 26, gp = rev - st.cost * st.perDay * 26; return (gp - 7700000) * 12; })(); const cfEl = $("#cf"); if (cfEl && ni0 > 0) cfEl.value = Math.round(ni0 / 1e6) * 1e6; }
-  $$("[data-done]", main).forEach((c) => c.addEventListener("change", () => { st.done[c.dataset.done] = c.checked; RA.save(); $$(".nol-progress a", main)[CHAPTERS.findIndex((x) => x.id === c.dataset.done)].classList.toggle("done", c.checked); }));
+  $$("[data-done]", main).forEach((c) => c.addEventListener("change", () => { st.done[c.dataset.done] = c.checked; RA.save(); if (c.checked) window.RA_STAMP?.("Bab selesai"); $$(".nol-progress a", main)[CHAPTERS.findIndex((x) => x.id === c.dataset.done)].classList.toggle("done", c.checked); }));
   upd();
 }
 

@@ -141,7 +141,7 @@ function buildNav() {
   $("#nav").innerHTML = navGroups().map((g) => `<div class="nav-group" role="group" aria-labelledby="ng-${g.id}"><span class="nav-label" id="ng-${g.id}">${g.name}</span>${g.items.map((r) => `<a href="#${r.id}" data-r="${r.id}">${svg(r.icon)}<span>${navLabel(r)}</span></a>`).join("")}</div>`).join("");
   $("#tabbar").innerHTML = TAB_IDS.map((id) => { const r = ROUTES.find((x) => x.id === id); return r ? `<a href="#${id}" data-r="${id}">${svg(r.icon)}<span>${TAB_LABEL[id] || navLabel(r)}</span>${id === "latihan" && dueCount() ? `<em class="badge">${dueCount()}</em>` : ""}</a>` : ""; }).join("")
     + `<button type="button" id="moreBtn">${svg("menu")}<span>Menu</span></button>`;
-  $("#moreBtn").addEventListener("click", () => openSheet(`<h2>Semua halaman</h2><button class="search-btn" type="button" data-palette>${svg("search")}<span>Cari saham, rumus, istilah…</span></button><nav class="sheet-nav">${navGroups().map((g) => `<div><span class="nav-label">${g.name}</span>${g.items.map((r) => `<a href="#${r.id}" data-close>${svg(r.icon)}<span>${navLabel(r)}</span></a>`).join("")}</div>`).join("")}</nav><button class="link-btn" type="button" data-settings>Cadangan &amp; pengaturan</button>`));
+  $("#moreBtn").addEventListener("click", () => openSheet(`<h2>Semua halaman</h2><button class="search-btn" type="button" data-palette>${svg("search")}<span>Cari saham, rumus, istilah…</span></button><button class="link-btn" type="button" data-help>Pintasan keyboard</button><nav class="sheet-nav">${navGroups().map((g) => `<div><span class="nav-label">${g.name}</span>${g.items.map((r) => `<a href="#${r.id}" data-close>${svg(r.icon)}<span>${navLabel(r)}</span></a>`).join("")}</div>`).join("")}</nav><button class="link-btn" type="button" data-settings>Cadangan &amp; pengaturan</button>`));
 }
 function current() { const h = location.hash.slice(1).split("/")[0]; return ROUTES.find((r) => r.id === h) || null; }
 function render() {
@@ -316,7 +316,7 @@ function emitenHariIni() {
   return pool[Math.floor(Date.now() / DAY) % pool.length];
 }
 function bindSession() {
-  $$("[data-ses]").forEach((c) => c.addEventListener("change", () => { S.session.done[c.dataset.ses] = c.checked; save(); c.closest("li").classList.toggle("done", c.checked); const n = Object.values(S.session.done).filter(Boolean).length; const ring = $(".ring"); ring.style.setProperty("--p", n / 3); ring.querySelector("b").textContent = `${n}/3`; if (n === 3) toast("Sesi hari ini tuntas. Sampai besok."); }));
+  $$("[data-ses]").forEach((c) => c.addEventListener("change", () => { S.session.done[c.dataset.ses] = c.checked; save(); c.closest("li").classList.toggle("done", c.checked); const n = Object.values(S.session.done).filter(Boolean).length; const ring = $(".ring"); ring.style.setProperty("--p", n / 3); ring.querySelector("b").textContent = `${n}/3`; if (n === 3) window.RA_STAMP?.("Sesi tuntas"); }));
   $$("[data-start-ses]").forEach((b) => b.addEventListener("click", () => { S.timer = { start: Date.now(), len: +b.dataset.startSes }; save(); pill(); location.hash = b.dataset.go.slice(1); }));
 }
 // Pil timer melayang: terlihat di semua halaman saat sesi fokus berjalan
@@ -605,6 +605,7 @@ function flashView(body) {
       <p class="small muted" style="margin-top:10px">Lupa → kembali ke kotak 1 (besok). Ragu → tetap, besok lagi. Hafal → naik kotak: 1, 3, 7, 16, 35 hari.</p></div>`;
   if (!c) {
     body.innerHTML = `<div class="grid g2" style="align-items:start"><div class="panel done-today"><b>Semua kartu hari ini selesai.</b><p class="read">Besok ada ${ahead[0]} kartu. Otak menyimpan lebih kuat kalau dijeda — jangan memaksa mengulang hari ini.</p><button class="btn ghost" type="button" id="extra">Latihan tambahan (acak)</button></div>${side}</div>`;
+    if (S.flash.stamped !== t) { S.flash.stamped = t; save(); window.RA_STAMP?.("Kartu habis"); }
     $("#extra").addEventListener("click", () => { S.flash.extra = true; flashView(body); });
   } else {
     const st = cardSt(c.i), isNew = !st;
@@ -832,6 +833,7 @@ function openSheet(html, wide) {
   $$("[data-close]", d).forEach((b) => b.addEventListener("click", () => d.close()));
   $$("[data-settings]", d).forEach((b) => b.addEventListener("click", () => { d.close(); settings(); }));
   $$("[data-palette]", d).forEach((b) => b.addEventListener("click", () => { d.close(); window.RA_FEATURES?.openPalette(); }));
+  $$("[data-help]", d).forEach((b) => b.addEventListener("click", () => { d.close(); window.RA_HELP(); }));
 }
 $("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") e.target.close(); });
 function settings() {
@@ -861,6 +863,7 @@ function tvTicker() { if (matchMedia("(prefers-reduced-motion: reduce)").matches
 function tvMini(container, symbol) { const p = document.createElement("div"); p.className = "panel"; p.style.cssText = "padding:6px;height:200px"; container.appendChild(p); tvScript(p, "https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js", { symbol, width: "100%", height: "100%", locale: "id", dateRange: "3M", colorTheme: dark() ? "dark" : "light", isTransparent: true, autosize: true }); }
 
 // ---------- boot ----------
+window.RA_HELP = () => openSheet(window.RA_HELP_HTML || "");
 var RA = { esc, fmt, pct, $, $$, get S() { return S; }, save, openSheet, toast, todayKey, tvMini };
 buildNav();
 $("#openSettings").addEventListener("click", settings);
