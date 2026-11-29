@@ -1,5 +1,5 @@
 // Service worker: network-first, cadangan offline. Naikkan VERSION setiap deploy besar.
-const VERSION = "2026-11-29-3";
+const VERSION = "2026-11-29-4";
 const CACHE = "ruang-analis-" + VERSION;
 const SHELL = ["/", "/index.html", "/style.css", "/data.js", "/screener.js", "/extras.js", "/features.js", "/learn.js", "/glossary.js", "/app.js", "/icon.svg", "/manifest.webmanifest"];
 

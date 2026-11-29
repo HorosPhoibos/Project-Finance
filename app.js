@@ -26,7 +26,7 @@ function sanitize(d) {
   const date = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
   o.level = [1, 2, 3].includes(d.level) ? d.level : 1; o.examDate = date(d.examDate); o.startDate = date(d.startDate) || o.startDate;
   o.hoursPerWeek = +d.hoursPerWeek || 10; o.lastRoute = typeof d.lastRoute === "string" ? d.lastRoute.replace(/[^a-z0-9-]/g, "") : "beranda";
-  for (const k of ["modules", "topicStatus", "log", "cards", "quiz", "cases", "flash", "jobs", "kelas", "tm", "flow"]) if (d[k] && typeof d[k] === "object" && !Array.isArray(d[k])) o[k] = JSON.parse(JSON.stringify(d[k]));
+  for (const k of ["modules", "topicStatus", "log", "cards", "quiz", "cases", "flash", "jobs", "kelas", "tm", "flow", "session", "srsNew"]) if (d[k] && typeof d[k] === "object" && !Array.isArray(d[k])) o[k] = JSON.parse(JSON.stringify(d[k]));
   for (const k of ["errors", "analyses", "watch", "porto", "journal"]) if (Array.isArray(d[k])) o[k] = JSON.parse(JSON.stringify(d[k].slice(0, 500)));
   if (typeof d.privNote === "string") o.privNote = d.privNote.slice(0, 100000);
   if (d.timer && Number.isFinite(d.timer.start) && Number.isFinite(d.timer.len)) o.timer = { start: d.timer.start, len: d.timer.len };
@@ -139,7 +139,7 @@ function navGroups() {
 }
 function buildNav() {
   $("#nav").innerHTML = navGroups().map((g) => `<div class="nav-group" role="group" aria-labelledby="ng-${g.id}"><span class="nav-label" id="ng-${g.id}">${g.name}</span>${g.items.map((r) => `<a href="#${r.id}" data-r="${r.id}">${svg(r.icon)}<span>${navLabel(r)}</span></a>`).join("")}</div>`).join("");
-  $("#tabbar").innerHTML = TAB_IDS.map((id) => { const r = ROUTES.find((x) => x.id === id); return r ? `<a href="#${id}" data-r="${id}">${svg(r.icon)}<span>${TAB_LABEL[id] || navLabel(r)}</span></a>` : ""; }).join("")
+  $("#tabbar").innerHTML = TAB_IDS.map((id) => { const r = ROUTES.find((x) => x.id === id); return r ? `<a href="#${id}" data-r="${id}">${svg(r.icon)}<span>${TAB_LABEL[id] || navLabel(r)}</span>${id === "latihan" && dueCount() ? `<em class="badge">${dueCount()}</em>` : ""}</a>` : ""; }).join("")
     + `<button type="button" id="moreBtn">${svg("menu")}<span>Menu</span></button>`;
   $("#moreBtn").addEventListener("click", () => openSheet(`<h2>Semua halaman</h2><button class="search-btn" type="button" data-palette>${svg("search")}<span>Cari saham, rumus, istilah…</span></button><nav class="sheet-nav">${navGroups().map((g) => `<div><span class="nav-label">${g.name}</span>${g.items.map((r) => `<a href="#${r.id}" data-close>${svg(r.icon)}<span>${navLabel(r)}</span></a>`).join("")}</div>`).join("")}</nav><button class="link-btn" type="button" data-settings>Cadangan &amp; pengaturan</button>`));
 }
@@ -152,6 +152,7 @@ function render() {
   const main = $("#main");
   main.innerHTML = "";
   route.r(main);
+  main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter");
   if (S.lastRoute !== route.id) { S.lastRoute = route.id; persist(); }
   document.title = route.label + " — Ruang Analis";
 }
@@ -200,7 +201,7 @@ function quizStats() {
   QUIZ.forEach((q, i) => { const a = S.quiz[i]; if (a !== undefined) add(q.t, a === q.a); });
   return by;
 }
-function mastered() { return Object.values(S.cards).filter((b) => b >= 4).length; }
+function mastered() { return Object.values(S.cards).filter((v) => (typeof v === "number" ? v : v?.b) >= 4).length; }
 
 // ---------- HOME ----------
 function renderHome(main) {
@@ -229,6 +230,8 @@ function renderHome(main) {
         : `<div class="num">${Math.max(left, 0)}</div><div class="lbl">hari menuju ujian Level ${["I", "II", "III"][S.level - 1]}</div><div class="date">${new Date(S.examDate).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</div>`}
     </div>
   </section>
+
+  ${sessionHTML(nm)}
 
   <section>
     ${S.updatedAt && (p > 0 || mins > 0 || mastered() > 0) ? `<div class="grid g4">
@@ -263,8 +266,11 @@ function renderHome(main) {
   </section>
 
   <section>
-    <div class="sec-head"><h2>Pasar hari ini</h2><span class="muted small">Data dari widget TradingView</span></div>
-    <div class="grid g3" id="mini"></div>
+    <div class="sec-head"><h2>Pasar hari ini</h2><span class="muted small">Grafik: TradingView · movers: data mingguan Yahoo</span></div>
+    <div class="market"><div class="panel mk-widget" id="mkt"></div>
+      <div class="grid"><div class="panel"><h3>Naik minggu ini</h3><ol class="movers" id="mvUp"><li class="muted small">Memuat…</li></ol></div>
+      <div class="panel"><h3>Turun minggu ini</h3><ol class="movers" id="mvDn"></ol></div>
+      <div class="panel"><h3>Sektor minggu ini</h3><div id="mvSec"></div></div></div></div>
   </section>`;
   drawGuilloche($("#guilloche"));
   drawHeat($("#heat"));
@@ -272,7 +278,57 @@ function renderHome(main) {
   const ins = window.RA_INSIGHTS; if (ins) { const k = Math.floor(Date.now() / DAY) % ins.length; $("#dIns").innerHTML = `<span class="in-n">${String(k + 1).padStart(2, "0")}</span><span style="display:grid;gap:4px"><span class="muted small">Hal yang jarang dipikirkan</span><b style="font-size:1.1rem">${esc(ins[k][0])}</b><span class="read small">${esc(ins[k][1])}</span></span>`; }
   window.RA_SCREENER?.load().then(() => { const L = window.RA_SCREENER.LENSES[0]; const top = window.RA_SCREENER.evaluate(L).list.slice(0, 5); const el = $("#scrTeaser"); if (el) el.innerHTML = `<span class="muted small">Screener hari ini · ${esc(L.name)}</span><b style="font-size:1.6rem;letter-spacing:-0.02em">${top.length ? top.map((r) => r.s.code).join(" · ") : "Belum ada yang lolos"}</b><span class="small muted">Klik untuk melihat 12 lensa investor & rincian hitungannya</span>`; }).catch(() => {});
   $("#setExam")?.addEventListener("click", () => { location.hash = "rencana"; });
-  ["IDX:COMPOSITE", "FX_IDC:USDIDR", "TVC:ID10Y"].forEach((sym) => tvMini($("#mini"), sym));
+  bindSession();
+  tvScript($("#mkt"), "https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js", { colorTheme: dark() ? "dark" : "light", dateRange: "1M", showChart: true, locale: "id", width: "100%", height: 520, isTransparent: true, showSymbolLogo: false, showFloatingTooltip: true,
+    tabs: [
+      { title: "Indonesia", symbols: [{ s: "IDX:COMPOSITE", d: "IHSG" }, { s: "IDX:LQ45", d: "LQ45" }, { s: "IDX:IDX30", d: "IDX30" }, { s: "TVC:ID10Y", d: "Yield SUN 10 thn" }] },
+      { title: "Komoditas", symbols: [{ s: "COMEX:GC1!", d: "Emas" }, { s: "TVC:UKOIL", d: "Minyak Brent" }, { s: "MYX:FCPO1!", d: "CPO (Bursa Malaysia)" }, { s: "ICEEUR:NCF1!", d: "Batu bara Newcastle" }] },
+      { title: "Global", symbols: [{ s: "FOREXCOM:SPXUSD", d: "S&P 500" }, { s: "FOREXCOM:NSXUSD", d: "Nasdaq 100" }, { s: "TVC:US10Y", d: "Yield UST 10 thn" }, { s: "TVC:DXY", d: "Indeks dolar (DXY)" }] },
+      { title: "Kurs", symbols: [{ s: "FX_IDC:USDIDR", d: "USD/IDR" }, { s: "FX_IDC:SGDIDR", d: "SGD/IDR" }, { s: "FX_IDC:EURIDR", d: "EUR/IDR" }, { s: "FX_IDC:CNYIDR", d: "CNY/IDR" }] },
+    ] });
+  window.RA_SCREENER?.load().then((db) => {
+    const weekAgo = (pr) => { const last = new Date(pr.at(-1)[0]); for (let k = pr.length - 2; k >= 0; k--) if ((last - new Date(pr[k][0])) / DAY >= 6) return pr[k][1]; return pr[0][1]; };
+    const wk = db.stocks.filter((x) => x.prices?.length > 2).map((x) => ({ s: x, r: x.prices.at(-1)[1] / weekAgo(x.prices) - 1 })).sort((a, b) => b.r - a.r);
+    const li = (o) => `<li><a href="#screener/graham/${o.s.code}"><b>${o.s.code}</b><span class="${o.r >= 0 ? "up" : "down"}">${o.r >= 0 ? "+" : ""}${pct(o.r, 1)}</span></a></li>`;
+    if ($("#mvUp")) { $("#mvUp").innerHTML = wk.slice(0, 5).map(li).join(""); $("#mvDn").innerHTML = wk.slice(-5).reverse().map(li).join(""); }
+    const sec = {}; wk.forEach((o) => { const k = o.s.sector || "Lainnya"; (sec[k] = sec[k] || []).push(o.r); });
+    const rows = Object.entries(sec).map(([k, a]) => [k, a.reduce((x, y) => x + y, 0) / a.length]).sort((a, b) => b[1] - a[1]);
+    const mx = Math.max(...rows.map((r) => Math.abs(r[1])), 0.001);
+    if ($("#mvSec")) $("#mvSec").innerHTML = rows.map(([k, r]) => `<div class="sec-bar"><span>${esc(k)}</span><div><i class="${r >= 0 ? "pos" : "neg"}" style="width:${Math.abs(r) / mx * 50}%"></i></div><b class="${r >= 0 ? "up" : "down"}">${r >= 0 ? "+" : ""}${pct(r, 1)}</b></div>`).join("");
+  }).catch(() => {});
+}
+// Sesi 60 menit: materi 20, soal 25, bedah emiten 15
+function sessionHTML(nm) {
+  const t = todayKey(); if (S.session?.d !== t) S.session = { d: t, done: {} };
+  const dc = dueCount();
+  const steps = [
+    ["m", 20, "Materi", nm ? `${nm.name} (${nm.t.short})` : "Ulang modul terlemahmu", "#materi"],
+    ["q", 25, "Soal", `${dc ? dc + " flashcard jatuh tempo" : "Flashcard baru"} + 5 soal kuis`, "#latihan"],
+    ["a", 15, "Bedah emiten", `Tebak dulu ROE & PER ${emitenHariIni()}, lalu cek rinciannya`, `#screener/graham/${emitenHariIni()}`],
+  ];
+  const n = steps.filter(([k]) => S.session.done[k]).length;
+  return `<section class="session" aria-label="Sesi 60 menit hari ini"><div class="ses-head"><div><h2>Sesi 60 menit hari ini</h2><p class="muted small">Materi singkat, latihan aktif, lalu praktik di data sungguhan.</p></div><div class="ring" style="--p:${n / 3}"><b>${n}/3</b></div></div>
+  <ol class="ses-steps">${steps.map(([k, m, title, what, href]) => `<li class="${S.session.done[k] ? "done" : ""}"><label class="ses-check"><input type="checkbox" data-ses="${k}"${S.session.done[k] ? " checked" : ""}><span class="sr-only">Tandai selesai</span></label>
+    <div><b>${title} <small>${m} menit</small></b><span>${esc(what)}</span></div><button class="btn sm" type="button" data-start-ses="${m}" data-go="${href}">Mulai</button></li>`).join("")}</ol></section>`;
+}
+function emitenHariIni() {
+  const w = (S.watch || []).map((x) => x.code); const pool = w.length ? w : ["BBCA", "TLKM", "ICBP", "ASII", "BMRI", "UNVR", "ADRO", "KLBF", "INDF", "PGAS", "CPIN", "SMGR"];
+  return pool[Math.floor(Date.now() / DAY) % pool.length];
+}
+function bindSession() {
+  $$("[data-ses]").forEach((c) => c.addEventListener("change", () => { S.session.done[c.dataset.ses] = c.checked; save(); c.closest("li").classList.toggle("done", c.checked); const n = Object.values(S.session.done).filter(Boolean).length; const ring = $(".ring"); ring.style.setProperty("--p", n / 3); ring.querySelector("b").textContent = `${n}/3`; if (n === 3) toast("Sesi hari ini tuntas. Sampai besok."); }));
+  $$("[data-start-ses]").forEach((b) => b.addEventListener("click", () => { S.timer = { start: Date.now(), len: +b.dataset.startSes }; save(); pill(); location.hash = b.dataset.go.slice(1); }));
+}
+// Pil timer melayang: terlihat di semua halaman saat sesi fokus berjalan
+let pillT = null;
+function pill() {
+  let el = $("#timerPill");
+  if (!S.timer) { el?.remove(); clearInterval(pillT); return; }
+  if (!el) { el = document.createElement("a"); el.id = "timerPill"; el.href = "#rencana"; el.className = "timer-pill"; document.body.appendChild(el); }
+  clearInterval(pillT);
+  const upd = () => { if (!S.timer) return pill(); const left = S.timer.start + S.timer.len * 60000 - Date.now(); if (left <= 0) { finishTimer(true); return pill(); }
+    el.innerHTML = `<i></i>${String(Math.floor(left / 60000)).padStart(2, "0")}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}`; el.style.setProperty("--p", 1 - left / (S.timer.len * 60000)); };
+  upd(); pillT = setInterval(upd, 1000);
 }
 function greeting() { const h = new Date().getHours(); return h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 19 ? "Selamat sore" : "Selamat malam"; }
 
@@ -445,7 +501,7 @@ function renderTimer() {
   clearInterval(tick);
   if (!t) {
     box.innerHTML = `<h3>Sesi fokus</h3><div class="clock">25:00</div><div class="btn-row">${[25, 50, 90].map((m) => `<button class="btn${m === 25 ? "" : " ghost"}" type="button" data-start="${m}">${m} menit</button>`).join("")}</div><p class="small muted">Waktu tetap berjalan walau halaman ditutup; saat selesai, menitnya masuk ke log.</p>`;
-    $$("[data-start]", box).forEach((b) => b.addEventListener("click", () => { S.timer = { start: Date.now(), len: +b.dataset.start }; save(); renderTimer(); }));
+    $$("[data-start]", box).forEach((b) => b.addEventListener("click", () => { S.timer = { start: Date.now(), len: +b.dataset.start }; save(); renderTimer(); pill(); }));
     return;
   }
   box.innerHTML = `<h3>Sedang fokus</h3><div class="clock" id="clock">--:--</div><div class="btn-row"><button class="btn" type="button" id="stopT">Selesai & catat</button><button class="btn ghost" type="button" id="cancelT">Batalkan</button></div>`;
@@ -456,12 +512,12 @@ function renderTimer() {
   };
   upd(); tick = setInterval(upd, 1000);
   $("#stopT").addEventListener("click", () => finishTimer(false));
-  $("#cancelT").addEventListener("click", () => { S.timer = null; save(); renderTimer(); });
+  $("#cancelT").addEventListener("click", () => { S.timer = null; save(); renderTimer(); pill(); });
 }
 function finishTimer(full) {
   const t = S.timer; if (!t) return;
   const mins = full ? t.len : Math.round((Date.now() - t.start) / 60000);
-  S.timer = null; addLog(todayKey(new Date(t.start)), mins); clearInterval(tick);
+  S.timer = null; addLog(todayKey(new Date(t.start)), mins); clearInterval(tick); setTimeout(pill, 0);
   toast(mins > 0 ? `${mins} menit dicatat. Mantap.` : "Sesi terlalu singkat untuk dicatat.");
   if (current()?.id === "rencana") render();
 }
@@ -513,8 +569,8 @@ function renderQuestions(el, qs, store, errMeta) {
 // ---------- PRACTICE ----------
 function renderPractice(main) {
   const sub = location.hash.split("/")[1] || "kartu";
-  main.innerHTML = `<header class="page-head"><h1>Flashcard & kuis</h1><p>Kartu memakai sistem Leitner: yang sudah hafal jarang muncul, yang lupa muncul lagi. Soal yang salah otomatis masuk catatan kesalahan.</p>
-    <div class="seg" role="group" aria-label="Mode latihan">${[["kartu", "Flashcard"], ["kuis", "Kuis"], ["salah", `Catatan salah (${S.errors.length})`]].map(([k, l]) => `<button type="button" data-sub="${k}" aria-pressed="${sub === k}">${l}</button>`).join("")}</div></header><div id="pBody"></div>`;
+  main.innerHTML = `<header class="page-head"><h1>Flashcard & kuis</h1><p>Pengulangan berjarak: setiap kartu punya tanggal jatuh tempo. Yang kamu hafal muncul lagi 1, 3, 7, 16, lalu 35 hari kemudian — tepat sebelum lupa. Soal yang salah otomatis masuk catatan kesalahan.</p>
+    <div class="seg" role="group" aria-label="Mode latihan">${[["kartu", `Flashcard${dueCount() ? " (" + dueCount() + ")" : ""}`], ["kuis", "Kuis"], ["salah", `Catatan salah (${S.errors.length})`]].map(([k, l]) => `<button type="button" data-sub="${k}" aria-pressed="${sub === k}">${l}</button>`).join("")}</div></header><div id="pBody"></div>`;
   $$("[data-sub]", main).forEach((b) => b.addEventListener("click", () => { location.hash = "latihan/" + b.dataset.sub; }));
   const body = $("#pBody");
   if (sub === "kuis") quizView(body); else if (sub === "salah") errorsView(body); else flashView(body);
@@ -522,38 +578,60 @@ function renderPractice(main) {
 function topicFilter(val, id) {
   return `<label class="field" style="max-width:320px">Topik<select id="${id}"><option value="all">Semua topik</option>${TOPICS.map((t) => `<option value="${t.id}"${val === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>`;
 }
+// Pengulangan berjarak (Leitner + tanggal jatuh tempo). Kotak 1..5 → ulang 1, 3, 7, 16, 35 hari lagi.
+const SRS_DAYS = [0, 1, 3, 7, 16, 35], NEW_PER_DAY = 10;
+const addDays = (n) => todayKey(new Date(Date.now() + n * DAY));
+function cardSt(i) { const v = S.cards[i]; if (v == null) return null; if (typeof v === "number") return (S.cards[i] = { b: v, due: todayKey() }); return v; }
+function srsQueue(topic = "all") {
+  const t = todayKey(), pool = CARDS.map((c, i) => ({ ...c, i })).filter((c) => topic === "all" || c.t === topic);
+  const due = pool.filter((c) => { const st = cardSt(c.i); return st && st.due <= t; }).sort((a, b) => cardSt(a.i).due.localeCompare(cardSt(b.i).due) || cardSt(a.i).b - cardSt(b.i).b);
+  const nw = S.srsNew?.d === t ? S.srsNew.n : 0;
+  const fresh = pool.filter((c) => !cardSt(c.i)).slice(0, Math.max(0, NEW_PER_DAY - nw));
+  return { due, fresh, pool };
+}
+function dueCount() { return srsQueue().due.length; }
 function flashView(body) {
-  const pool = CARDS.map((c, i) => ({ ...c, i })).filter((c) => S.flash.topic === "all" || c.t === S.flash.topic);
-  const pickNext = () => {
-    const weights = pool.map((c) => 1 / Math.pow(2, (S.cards[c.i] || 1) - 1));
-    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
-    for (let k = 0; k < pool.length; k++) { r -= weights[k]; if (r <= 0) return pool[k].i; }
-    return pool[0]?.i;
-  };
-  if (!pool.some((c) => c.i === S.flash.idx)) S.flash.idx = pickNext();
-  const card = CARDS[S.flash.idx];
-  const box = S.cards[S.flash.idx] || 1;
-  body.innerHTML = `<div class="grid g2" style="align-items:start">
+  const { due, fresh, pool } = srsQueue(S.flash.topic);
+  const queue = [...due, ...fresh];
+  if (S.flash.extra && !queue.length) queue.push(pool[Math.floor(Math.random() * pool.length)]);
+  const c = queue.find((x) => x.i === S.flash.idx) || queue[0];
+  const t = todayKey();
+  const ahead = [1, 2, 3, 4, 5, 6, 7].map((d) => pool.filter((x) => cardSt(x.i)?.due === addDays(d)).length);
+  const boxes = [1, 2, 3, 4, 5].map((b) => pool.filter((x) => cardSt(x.i)?.b === b).length);
+  const side = `<div class="panel">${topicFilter(S.flash.topic, "fTopic")}
+      <div class="srs-kpi"><div><b>${due.length}</b><span>jatuh tempo</span></div><div><b>${fresh.length}</b><span>kartu baru hari ini</span></div><div><b>${boxes[3] + boxes[4]}</b><span>sudah melekat</span></div></div>
+      <h3 class="small" style="margin:14px 0 6px">7 hari ke depan</h3><div class="ahead">${ahead.map((n, k) => `<span title="${n} kartu"><i style="height:${Math.min(100, n * 12 + 4)}%"></i><small>${new Date(Date.now() + (k + 1) * DAY).toLocaleDateString("id-ID", { weekday: "narrow" })}</small></span>`).join("")}</div>
+      <h3 class="small" style="margin:14px 0 6px">Kotak</h3>${boxes.map((n, k) => `<div class="sec-row" style="grid-template-columns:70px 1fr 28px"><span>Kotak ${k + 1}</span><div class="bar${k >= 3 ? "" : " gold"}"><i style="width:${pool.length ? n / pool.length * 100 : 0}%"></i></div><b>${n}</b></div>`).join("")}
+      <p class="small muted" style="margin-top:10px">Lupa → kembali ke kotak 1 (besok). Ragu → tetap, besok lagi. Hafal → naik kotak: 1, 3, 7, 16, 35 hari.</p></div>`;
+  if (!c) {
+    body.innerHTML = `<div class="grid g2" style="align-items:start"><div class="panel done-today"><b>Semua kartu hari ini selesai.</b><p class="read">Besok ada ${ahead[0]} kartu. Otak menyimpan lebih kuat kalau dijeda — jangan memaksa mengulang hari ini.</p><button class="btn ghost" type="button" id="extra">Latihan tambahan (acak)</button></div>${side}</div>`;
+    $("#extra").addEventListener("click", () => { S.flash.extra = true; flashView(body); });
+  } else {
+    const st = cardSt(c.i), isNew = !st;
+    body.innerHTML = `<div class="grid g2" style="align-items:start">
     <div class="flash">
       <div class="flash-card" id="fc" tabindex="0" role="button" aria-label="Balik kartu">
-        <div class="flash-face"><span class="chip">${esc(topicById[card.t].short)} · kotak ${box}/5</span><p>${esc(card.q)}</p><span class="small muted">Ketuk atau tekan spasi untuk melihat jawaban</span></div>
-        <div class="flash-face back"><span class="chip green">Jawaban</span><p>${esc(card.a)}</p></div>
+        <div class="flash-face"><span class="chip">${esc(topicById[c.t].short)} · ${isNew ? "kartu baru" : "kotak " + st.b + "/5"}</span><p>${esc(c.q)}</p><span class="small muted">Jawab dalam kepala dulu, lalu ketuk / spasi untuk membalik</span></div>
+        <div class="flash-face back"><span class="chip green">Jawaban</span><p>${esc(c.a)}</p></div>
       </div>
-      <div class="btn-row" style="margin-top:14px"><button class="btn ghost" type="button" data-grade="0">Belum hafal</button><button class="btn" type="button" data-grade="1">Sudah hafal</button></div>
-    </div>
-    <div class="panel">${topicFilter(S.flash.topic, "fTopic")}
-      <div style="margin-top:16px" class="grid">${[1, 2, 3, 4, 5].map((b) => { const n = pool.filter((c) => (S.cards[c.i] || 1) === b).length; return `<div><div class="sec-head" style="margin:0"><span class="small">Kotak ${b}${b === 5 ? " (hafal mati)" : ""}</span><span class="small muted">${n}</span></div><div class="bar${b >= 4 ? "" : " gold"}"><i style="width:${n / pool.length * 100}%"></i></div></div>`; }).join("")}</div>
-    </div></div>`;
-  const fc = $("#fc");
-  const flip = () => fc.classList.toggle("flipped");
-  fc.addEventListener("click", flip);
-  fc.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } });
-  $$("[data-grade]", body).forEach((b) => b.addEventListener("click", () => {
-    S.cards[S.flash.idx] = +b.dataset.grade ? Math.min(5, box + 1) : 1;
-    let n = pickNext(); if (pool.length > 1) for (let k = 0; k < 5 && n === S.flash.idx; k++) n = pickNext();
-    S.flash.idx = n; save(); flashView(body);
-  }));
-  $("#fTopic").addEventListener("change", (e) => { S.flash.topic = e.target.value; S.flash.idx = -1; save(); flashView(body); });
+      <div class="grade" hidden id="grade"><button class="btn ghost" type="button" data-g="0"><kbd>1</kbd> Lupa</button><button class="btn ghost" type="button" data-g="1"><kbd>2</kbd> Ragu</button><button class="btn" type="button" data-g="2"><kbd>3</kbd> Hafal</button></div>
+      <p class="small muted" style="margin-top:8px">${queue.length} kartu tersisa di antrean hari ini</p>
+    </div>${side}</div>`;
+    const fc = $("#fc"), gr = $("#grade");
+    const flip = () => { fc.classList.toggle("flipped"); gr.hidden = false; };
+    fc.addEventListener("click", flip);
+    fc.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } });
+    const grade = (g) => {
+      if (isNew) S.srsNew = { d: t, n: (S.srsNew?.d === t ? S.srsNew.n : 0) + 1 };
+      const b0 = st ? st.b : 1, b = g === 0 ? 1 : g === 1 ? b0 : Math.min(5, (st ? b0 : 0) + 1);
+      S.cards[c.i] = { b, due: addDays(g === 2 ? SRS_DAYS[b] : 1) };
+      S.flash.idx = -1; save(); fc.classList.add("leave"); setTimeout(() => flashView(body), 180);
+    };
+    $$("[data-g]", body).forEach((b) => b.addEventListener("click", () => grade(+b.dataset.g)));
+    body.onkeydown = (e) => { if (!gr.hidden && ["1", "2", "3"].includes(e.key)) grade(+e.key - 1); };
+    fc.focus({ preventScroll: true });
+  }
+  $("#fTopic").addEventListener("change", (e) => { S.flash.topic = e.target.value; S.flash.idx = -1; S.flash.extra = false; save(); flashView(body); });
 }
 function quizView(body) {
   const answered = Object.keys(S.quiz).length; const ok = QUIZ.filter((q, i) => S.quiz[i] === q.a).length;
@@ -788,6 +866,7 @@ buildNav();
 $("#openSettings").addEventListener("click", settings);
 $$("[data-open-palette]").forEach((b) => b.addEventListener("click", () => window.RA_FEATURES?.openPalette()));
 checkTimerOnLoad();
+pill();
 render();
 (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(tvTicker);
 pullCloud();
